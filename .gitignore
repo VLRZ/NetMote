@@ -7,3 +7,16 @@ macos/dist/
 __pycache__/
 dist/
 tailrtc/.deps/
+
+# This repository publishes the Windows NetMote edition only.
+/.github/
+/docs/
+/linux/
+/macos/
+/tests/
+/CHANGELOG.md
+/SECURITY.md
+/SKILL.md
+/scripts/extract-changelog.py
+/scripts/generate-latest-json.mjs
+/scripts/webrtc/
