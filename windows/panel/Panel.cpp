@@ -43,14 +43,19 @@ int scrollY = 0;
 bool busy = false, settingsBusy = false, serviceBusy = false;
 static bool panelNeedsUnlock = true;
 static bool panelPinGateActive = false;
+static ULONGLONG panelPinAcceptedAt = 0;
 int width = 520, height = 434;
 std::optional<QrCode> qr;
 
 static bool promptPanelUnlock(HWND owner) {
     if (panelPinGateActive) return false;
+    constexpr ULONGLONG kDuplicateOpenGraceMs = 3000;
+    const ULONGLONG now = GetTickCount64();
+    if (panelPinAcceptedAt && now - panelPinAcceptedAt < kDuplicateOpenGraceMs) return true;
     panelPinGateActive = true;
     const bool accepted = showPanelPinGate(owner);
     panelPinGateActive = false;
+    if (accepted) panelPinAcceptedAt = GetTickCount64();
     return accepted;
 }
 
