@@ -42,8 +42,17 @@ bool isPeerConnecting(const std::wstring &dns) {
 int scrollY = 0;
 bool busy = false, settingsBusy = false, serviceBusy = false;
 static bool panelNeedsUnlock = true;
+static bool panelPinGateActive = false;
 int width = 520, height = 434;
 std::optional<QrCode> qr;
+
+static bool promptPanelUnlock(HWND owner) {
+    if (panelPinGateActive) return false;
+    panelPinGateActive = true;
+    const bool accepted = showPanelPinGate(owner);
+    panelPinGateActive = false;
+    return accepted;
+}
 
 static std::vector<int> focusOrder() {
     std::vector<int> order{TabTailscale, TabDirect, SettingsBtn, WinMinBtn, WinCloseBtn, Copy, TsOpenConsole, TsGetTailscale,
@@ -334,8 +343,9 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         }
         if (a != SIZE_MINIMIZED && LOWORD(b) > 0 && HIWORD(b) > 0) {
             if (panelNeedsUnlock && IsWindowVisible(w)) {
+                if (panelPinGateActive) return 0;
                 ShowWindow(w, SW_HIDE);
-                if (showPanelPinGate(w)) {
+                if (promptPanelUnlock(w)) {
                     panelNeedsUnlock = false;
                     ShowWindow(w, SW_SHOW);
                     SetForegroundWindow(w);
@@ -351,9 +361,12 @@ LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         }
         return 0;
     case lockPanelMsg:
+        // A second launch can post another lock message while the first PIN
+        // dialog is in its nested message loop. Ignore it until that gate ends.
+        if (panelPinGateActive) return 0;
         ShowWindow(w, SW_HIDE);
         panelNeedsUnlock = true;
-        if (showPanelPinGate(w)) {
+        if (promptPanelUnlock(w)) {
             panelNeedsUnlock = false;
             ShowWindow(w, SW_SHOW);
             SetForegroundWindow(w);
@@ -546,7 +559,7 @@ int runPanel(HINSTANCE instance, std::wstring_view argStr, int show) {
     }
     fitWindowHeight();
     layout();
-    if (!showPanelPinGate(w)) {
+    if (!promptPanelUnlock(w)) {
         DestroyWindow(w);
         if (!IsWindow(w)) {
             CoUninitialize();
