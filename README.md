@@ -20,7 +20,7 @@ The installer is written to `dist/NetMote-<version>-windows-x64-setup.exe`.
 
 ## GitHub releases and updates
 
-The app checks the public GitHub Release manifest at `https://github.com/VLRZ/NetMote/releases/latest/download/latest.json`. A custom domain is not needed. To publish an update, push a stable version tag such as `v0.5`. The Windows Release workflow builds the installer and portable archive, adds their SHA-256 hashes to `latest.json`, and publishes all three files as release assets. A two-part tag such as `v0.5` is packaged with the Windows file version `0.5.0`. NetMote can then offer the new version from **Check for Updates**.
+The app checks the public GitHub Release manifest at `https://github.com/VLRZ/NetMote/releases/latest/download/latest.json`. A custom domain is not needed. Silent update checks download and install a newer version automatically; a manual **Check for Updates** still asks before installing. The tray checks in the background every 24 hours and waits for active incoming remote sessions to end before installing. Unattended installation into Program Files uses the Windows service (**Remote unlock**); without the service, Windows may require an administrator approval prompt. To publish an update, push a stable version tag such as `v0.5`. The Windows Release workflow builds the installer and portable archive, adds their SHA-256 hashes to `latest.json`, and publishes all three files as release assets. A two-part tag such as `v0.5` is packaged with the Windows file version `0.5.0`.
 
 ## LAN setup
 

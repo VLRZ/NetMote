@@ -259,9 +259,7 @@ LRESULT handlePanelAppMessage(HWND w, UINT msg, WPARAM a, LPARAM b) {
                 model.updateAvailable = res->info.version;
                 model.updateNotes = res->info.notes;
                 render();
-                if (manual) {
-                    promptAvailableUpdate();
-                }
+                if (manual) promptAvailableUpdate();
             }
         } else {
             dialogs.activeUpdateInfo.reset();

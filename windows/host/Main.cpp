@@ -57,6 +57,7 @@ std::wstring startupWarningText;
 struct TrayUpdateState {
     std::string state;
     std::string available;
+    uint64_t connections = 0;
 };
 
 std::mutex trayUpdateMutex;
@@ -101,7 +102,63 @@ bool fetchTrayUpdateState(TrayUpdateState& out) {
     if (!u.isObject()) return false;
     out.state = u.str("state", "idle");
     out.available = u.str("available");
+    const int64_t connections = doc.root().i64("connections", 0);
+    out.connections = connections > 0 ? static_cast<uint64_t>(connections) : 0;
     return true;
+}
+
+bool checkTrayForAutoUpdate(bool& updateAvailable) {
+    updateAvailable = false;
+    const uint16_t port = trayApiPort();
+    std::wstring headers = L"Origin: http://127.0.0.1:" + std::to_wstring(port) +
+                           L"\r\nContent-Type: application/json\r\n";
+    if (const std::string localKey = tv::settings::readLocalKey(); !localKey.empty()) {
+        headers += tv::settings::kLocalKeyHeaderW;
+        headers += L": ";
+        headers += tv::i18n::toWide(localKey);
+        headers += L"\r\n";
+    }
+    constexpr std::string_view body = R"({"manual":false})";
+    tv::http::RequestOptions opts;
+    opts.method = L"POST";
+    opts.path = L"/api/update/check";
+    opts.headers = headers.c_str();
+    opts.body = body;
+    opts.maxBytes = 64 * 1024;
+    opts.shouldCancel = [] { return quitting.load(); };
+    auto resp = tv::http::requestDirect(L"127.0.0.1", port, opts, 1000, 1000, 1000, 10000);
+    if (!resp.transportOk || resp.truncated || resp.status != 200) return false;
+    auto doc = tv::JsonDoc::parse(resp.body);
+    if (!doc || !doc.root().boolean("ok", false)) return false;
+    updateAvailable = doc.root().boolean("updateAvailable", false);
+    return true;
+}
+
+bool startTrayAutoUpdate(bool relaunchPanel, DWORD panelPid) {
+    const uint16_t port = trayApiPort();
+    std::wstring headers = L"Origin: http://127.0.0.1:" + std::to_wstring(port) +
+                           L"\r\nContent-Type: application/json\r\n";
+    if (const std::string localKey = tv::settings::readLocalKey(); !localKey.empty()) {
+        headers += tv::settings::kLocalKeyHeaderW;
+        headers += L": ";
+        headers += tv::i18n::toWide(localKey);
+        headers += L"\r\n";
+    }
+    auto bodyDoc = tv::MutJsonDoc::object();
+    bodyDoc.root().set("relaunchPanel", relaunchPanel)
+                  .set("panelPid", static_cast<uint64_t>(panelPid));
+    const std::string body = bodyDoc.dump();
+    tv::http::RequestOptions opts;
+    opts.method = L"POST";
+    opts.path = L"/api/update/install";
+    opts.headers = headers.c_str();
+    opts.body = body;
+    opts.maxBytes = 64 * 1024;
+    opts.shouldCancel = [] { return quitting.load(); };
+    auto resp = tv::http::requestDirect(L"127.0.0.1", port, opts, 1000, 1000, 1000, 10000);
+    if (!resp.transportOk || resp.truncated || resp.status != 200) return false;
+    auto doc = tv::JsonDoc::parse(resp.body);
+    return doc && doc.root().boolean("ok", false);
 }
 
 void sleepInterruptible(DWORD ms) {
@@ -117,6 +174,8 @@ void sleepInterruptible(DWORD ms) {
 
 void pollUpdateStateLoop() {
     sleepInterruptible(2000);
+    ULONGLONG nextAutoCheckAt = 0;
+    bool autoUpdatePending = false;
     while (!quitting) {
         TrayUpdateState next;
         bool inFlight = false;
@@ -124,10 +183,29 @@ void pollUpdateStateLoop() {
             inFlight = (next.state == "downloading" ||
                         next.state == "verifying" ||
                         next.state == "installing");
+
+            const ULONGLONG now = GetTickCount64();
+            if (!autoUpdatePending && !inFlight && now >= nextAutoCheckAt) {
+                bool updateAvailable = false;
+                const bool checkOk = checkTrayForAutoUpdate(updateAvailable);
+                nextAutoCheckAt = now + (checkOk ? 24ULL : 1ULL) * 60ULL * 60ULL * 1000ULL;
+                autoUpdatePending = checkOk && updateAvailable;
+            }
+
+            if (autoUpdatePending && !inFlight && next.connections == 0) {
+                HWND panelWnd = FindWindowW(kPanelWindowClass, nullptr);
+                DWORD panelPid = 0;
+                if (panelWnd) GetWindowThreadProcessId(panelWnd, &panelPid);
+                if (startTrayAutoUpdate(panelWnd != nullptr, panelPid)) {
+                    autoUpdatePending = false;
+                    inFlight = true;
+                }
+            }
+
             std::lock_guard lock(trayUpdateMutex);
             trayUpdateState = std::move(next);
         }
-        sleepInterruptible(inFlight ? 2000 : 15000);
+        sleepInterruptible(inFlight || autoUpdatePending ? 2000 : 15000);
     }
 }
 
