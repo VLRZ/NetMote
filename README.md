@@ -18,6 +18,10 @@ To create a complete installer with its application payload embedded:
 
 The installer is written to `dist/NetMote-<version>-windows-x64-setup.exe`.
 
+## GitHub releases and updates
+
+The app checks the public GitHub Release manifest at `https://github.com/VLRZ/NetMote/releases/latest/download/latest.json`. A custom domain is not needed. To publish an update, push a stable version tag such as `v0.5`. The Windows Release workflow builds the installer and portable archive, adds their SHA-256 hashes to `latest.json`, and publishes all three files as release assets. A two-part tag such as `v0.5` is packaged with the Windows file version `0.5.0`. NetMote can then offer the new version from **Check for Updates**.
+
 ## LAN setup
 
 Install NetMote on each Windows computer that should be remotely controlled. Enable **Direct Network** on each host and set a host passcode. The panel discovers NetMote hosts on connected Ethernet and Wi-Fi subnets. Use **Settings** to add additional IPv4 subnets as CIDR entries, one per line.

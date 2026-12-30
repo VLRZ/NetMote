@@ -1,0 +1,55 @@
+name: Release NetMote for Windows
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish Windows release
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960e326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build installer, portable archive, and update manifest
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -notmatch '^v(\d+\.\d+(?:\.\d+)?)$') {
+            throw "Release tags must use vMAJOR.MINOR or vMAJOR.MINOR.PATCH, for example v0.5."
+          }
+          $version = $Matches[1]
+          if ($version -match '^\d+\.\d+$') { $version = "$version.0" }
+          $dist = Join-Path $env:RUNNER_TEMP 'NetMoteDist'
+          ./windows/release.ps1 -Architecture x64 -Version $version `
+            -Cache (Join-Path $env:RUNNER_TEMP 'NetMoteBuild') -OutputDir $dist
+          if ($LASTEXITCODE -ne 0) { throw 'NetMote release packaging failed.' }
+          foreach ($name in @(
+            "NetMote-$version-windows-x64.zip",
+            "NetMote-$version-windows-x64-setup.exe",
+            'latest.json'
+          )) {
+            if (-not (Test-Path -LiteralPath (Join-Path $dist $name))) {
+              throw "Release asset missing: $name"
+            }
+          }
+          "NETMOTE_VERSION=$version" >> $env:GITHUB_ENV
+          "NETMOTE_DIST=$dist" >> $env:GITHUB_ENV
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $assets = @(
+            (Join-Path $env:NETMOTE_DIST "NetMote-$env:NETMOTE_VERSION-windows-x64.zip"),
+            (Join-Path $env:NETMOTE_DIST "NetMote-$env:NETMOTE_VERSION-windows-x64-setup.exe"),
+            (Join-Path $env:NETMOTE_DIST 'latest.json')
+          )
+          gh release create $env:GITHUB_REF_NAME @assets `
+            --title "NetMote $env:NETMOTE_VERSION" --generate-notes --verify-tag
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub Release creation failed.' }

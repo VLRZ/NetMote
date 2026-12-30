@@ -478,12 +478,35 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
     });
     srv.Post("/api/update/check", [&, isDirect](const Req& r, Res& res) {
         if (isDirect || !local(r)) return replyError(res, "Local access required.", 403);
-        return replyError(res, "Online update checks are disabled in this NetMote build.", 503);
+        auto bodyDoc = parseBody(r.body);
+        if (!bodyDoc || !bodyDoc.root().isObject()) return replyError(res, "Invalid update check request.", 400);
+        const auto check = updaterMgr.checkNow("en", bodyDoc.root().boolean("manual", false),
+                                               skippedUpdateVersion());
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", check.ok)
+                  .set("updateAvailable", check.updateAvailable)
+                  .set("currentVersion", check.currentVersion);
+        if (!check.error.empty()) out.root().set("error", check.error);
+        if (check.updateAvailable) {
+            auto update = out.root().addObj("update");
+            update.set("available", check.info.version)
+                  .set("notes", check.info.notes);
+        }
+        reply(res, out);
     });
     srv.Post("/api/update/install", [&, isDirect](const Req& r, Res& res) {
-        (void)r;
-        if (isDirect) return replyError(res, "Local access required.", 403);
-        return replyError(res, "Online updates are disabled in this NetMote build.", 503);
+        if (isDirect || !local(r)) return replyError(res, "Local access required.", 403);
+        auto bodyDoc = parseBody(r.body);
+        if (!bodyDoc || !bodyDoc.root().isObject()) return replyError(res, "Invalid update install request.", 400);
+        const auto body = bodyDoc.root();
+        const int64_t requestedPid = body.i64("panelPid", 0);
+        const auto panelPid = static_cast<unsigned long>(std::clamp<int64_t>(
+            requestedPid, 0, static_cast<int64_t>(MAXDWORD)));
+        if (!updaterMgr.installAvailable(body.boolean("relaunchPanel", false), panelPid, "en"))
+            return replyError(res, "No update is available.", 409);
+        auto out = MutJsonDoc::object();
+        out.root().set("ok", true);
+        reply(res, out);
     });
     auto displayModeRoute = [&, ownerOf](const Req& r, Res& res) {
         if (!physicalModes) return replyError(res, "Physical display modes unavailable", 404);

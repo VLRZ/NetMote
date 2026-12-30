@@ -116,6 +116,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Zopfli 15 ZIP packaging failed (Python zopfli module required)." }
     Write-Output $zipPath
 
+    $setupPath=$null
     $setupSrc=Join-Path $out 'NetMote.Setup.exe'
     if(Test-Path -LiteralPath $setupSrc){
         $setupPath=Join-Path (Resolve-Path $OutputDir).Path "NetMote-$Version-windows-$Architecture-setup.exe"
@@ -157,6 +158,34 @@ public static class NetMoteResEmbed {
         Move-Item -LiteralPath $setupStage -Destination $setupPath -Force
         Write-Output $setupPath
     }
+
+    $zipName=[System.IO.Path]::GetFileName($zipPath)
+    $zipSha=(Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $platforms=[ordered]@{
+        'windows-x64'=[ordered]@{
+            version=$Version
+            urls=@("https://github.com/VLRZ/NetMote/releases/latest/download/$zipName")
+            sha256=$zipSha
+        }
+    }
+    if ($setupPath -and (Test-Path -LiteralPath $setupPath)) {
+        $setupName=[System.IO.Path]::GetFileName($setupPath)
+        $setupSha=(Get-FileHash -LiteralPath $setupPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $platforms['windows-x64-setup']=[ordered]@{
+            version=$Version
+            urls=@("https://github.com/VLRZ/NetMote/releases/latest/download/$setupName")
+            sha256=$setupSha
+        }
+    }
+    $manifest=[ordered]@{
+        version=$Version
+        notes="NetMote $Version. See https://github.com/VLRZ/NetMote/releases/latest for release notes."
+        platforms=$platforms
+    }
+    $manifestPath=Join-Path (Resolve-Path $OutputDir).Path 'latest.json'
+    $manifestJson=ConvertTo-Json -InputObject $manifest -Depth 8
+    [System.IO.File]::WriteAllText($manifestPath,$manifestJson,[System.Text.UTF8Encoding]::new($false))
+    Write-Output $manifestPath
 
     $binBytes = (Get-Item -LiteralPath (Join-Path $bundle 'NetMote.exe')).Length
     $webBytes = ((Get-ChildItem -LiteralPath (Join-Path $bundle 'Web') -File -Recurse | Measure-Object -Property Length -Sum).Sum)

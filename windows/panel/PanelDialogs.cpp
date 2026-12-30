@@ -131,9 +131,6 @@ LRESULT CALLBACK pinGateProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
         auto oldPen = SelectObject(dc, border);
         auto oldBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
         RoundRect(dc, px(1), px(1), client.right - px(1), client.bottom - px(1), px(16), px(16));
-        RoundRect(dc, px(25), px(83), px(535), px(197), px(7), px(7));
-        RoundRect(dc, px(25), px(303), px(271), px(339), px(7), px(7));
-        RoundRect(dc, px(289), px(303), px(535), px(339), px(7), px(7));
         SelectObject(dc, oldBrush);
         SelectObject(dc, oldPen);
         DeleteObject(border);
@@ -528,7 +525,7 @@ constexpr int kLanSubnets = 8903, kLanSave = 8905, kLanCancel = 8906, kLanNewPin
 struct LanDialogState {
     HWND window = nullptr, subnets = nullptr, newPin = nullptr, confirmPin = nullptr;
     HFONT font = nullptr, titleFont = nullptr;
-    HBRUSH editBrush = nullptr;
+    HBRUSH bgBrush = nullptr, editBrush = nullptr;
     bool done = false, saved = false;
 };
 std::wstring textOf(HWND h) {
@@ -573,6 +570,7 @@ LRESULT CALLBACK lanSettingsProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
                                   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
         state->titleFont = CreateFontW(-px(17), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
                                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+        state->bgBrush = CreateSolidBrush(theme.bg);
         state->editBrush = CreateSolidBrush(theme.card);
         auto label = [&](const wchar_t* text, int y) {
             HWND h = CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE | SS_LEFT | SS_NOPREFIX,
@@ -615,8 +613,9 @@ LRESULT CALLBACK lanSettingsProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     case WM_CTLCOLORSTATIC: {
         HDC dc = (HDC)a;
         SetTextColor(dc, theme.ink);
-        SetBkMode(dc, TRANSPARENT);
-        return (LRESULT)GetStockObject(NULL_BRUSH);
+        SetBkColor(dc, theme.bg);
+        SetBkMode(dc, OPAQUE);
+        return (LRESULT)state->bgBrush;
     }
     case WM_CTLCOLOREDIT: {
         HDC dc = (HDC)a;
@@ -725,6 +724,7 @@ LRESULT CALLBACK lanSettingsProc(HWND w, UINT msg, WPARAM a, LPARAM b) {
     }
     case WM_DESTROY:
         state->window = nullptr;
+        if (state->bgBrush) { DeleteObject(state->bgBrush); state->bgBrush = nullptr; }
         if (state->editBrush) { DeleteObject(state->editBrush); state->editBrush = nullptr; }
         if (state->font) { DeleteObject(state->font); state->font = nullptr; }
         if (state->titleFont) { DeleteObject(state->titleFont); state->titleFont = nullptr; }
@@ -1001,8 +1001,6 @@ void openVddDialog() {
 // --- Software Update ---
 
 void startUpdateCheck(bool manual) {
-    (void)manual;
-    return;
     static ULONGLONG lastCheckedAtMs = 0;
     const ULONGLONG now = GetTickCount64();
     if (!manual && lastCheckedAtMs && now - lastCheckedAtMs < 300000) return;
@@ -1090,7 +1088,6 @@ void promptAvailableUpdate() {
 }
 
 void startUpdateInstall() {
-    return;
     if (dialogs.updateApplyBusy) return;
     dialogs.updateApplyBusy = true;
     model.updateState = "downloading";

@@ -9,7 +9,10 @@ dist/
 tailrtc/.deps/
 
 # This repository publishes the Windows NetMote edition only.
-/.github/
+/.github/*
+!/.github/workflows/
+/.github/workflows/*
+!/.github/workflows/release-windows.yml
 /docs/
 /linux/
 /macos/
